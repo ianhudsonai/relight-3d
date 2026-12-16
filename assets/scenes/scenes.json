@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "scenes": [
+    {
+      "id": "marble-bust",
+      "title": "Classical Marble Bust",
+      "shortTitle": "Marble Bust",
+      "subtitle": "Carved travertine bust in a stepped architectural concrete niche",
+      "defaultPreset": "architectural",
+      "depthScale": 0.38,
+      "width": 1280,
+      "height": 720,
+      "edgeAlignmentScore": 0.9607,
+      "maps": {
+        "albedo": "assets/scenes/marble-bust/albedo.jpg",
+        "depth": "assets/scenes/marble-bust/depth.png",
+        "normal": "assets/scenes/marble-bust/normal.png",
+        "roughnessAo": "assets/scenes/marble-bust/roughness_ao.png"
+      }
+    },
+    {
+      "id": "studio-desk",
+      "title": "Hardware Studio Desk",
+      "shortTitle": "Studio Desk",
+      "subtitle": "Anodized keyboard, fluted ceramic mug, brushed brass lamp & ribbed concrete",
+      "defaultPreset": "golden-hour",
+      "depthScale": 0.3,
+      "width": 1280,
+      "height": 720,
+      "edgeAlignmentScore": 0.9456,
+      "maps": {
+        "albedo": "assets/scenes/studio-desk/albedo.jpg",
+        "depth": "assets/scenes/studio-desk/depth.png",
+        "normal": "assets/scenes/studio-desk/normal.png",
+        "roughnessAo": "assets/scenes/studio-desk/roughness_ao.png"
+      }
+    },
+    {
+      "id": "gym-iron",
+      "title": "Cast-Iron Gym Floor",
+      "shortTitle": "Gym Iron",
+      "subtitle": "Knurled steel hex dumbbell & matte cast-iron kettlebell on rubber flooring",
+      "defaultPreset": "neon-rim",
+      "depthScale": 0.32,
+      "width": 1280,
+      "height": 720,
+      "edgeAlignmentScore": 0.9939,
+      "maps": {
+        "albedo": "assets/scenes/gym-iron/albedo.jpg",
+        "depth": "assets/scenes/gym-iron/depth.png",
+        "normal": "assets/scenes/gym-iron/normal.png",
+        "roughnessAo": "assets/scenes/gym-iron/roughness_ao.png"
+      }
+    }
+  ]
+}

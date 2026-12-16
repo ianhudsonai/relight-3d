@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Relight 3D Studio — Monocular 2D to 60 FPS WebGPU/WebGL2 Relighting</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <main class="viewport-stage" id="viewportStage">
+        <canvas id="glCanvas" aria-label="Interactive 3D relighting viewport"></canvas>
+
+        <!-- Minimal Top-Left Live Telemetry HUD -->
+        <header class="hud-top-left" aria-live="polite">
+          <div class="hud-badges">
+            <span class="badge badge-backend" id="badgeBackend">
+              <span class="status-dot" aria-hidden="true"></span>
+              <span id="backendLabel">Initializing…</span>
+            </span>
+            <span class="badge" id="fpsLabel">-- FPS</span>
+            <span class="badge" id="triLabel">56.4k tris</span>
+          </div>
+          <p class="hud-hint" id="hudHint">
+            Drag to move light · Shift+drag or Orbit toggle to rotate 3D
+          </p>
+        </header>
+
+        <!-- Minimal Top-Right Interaction Mode Pill -->
+        <div class="hud-top-right">
+          <div class="mode-switch" role="group" aria-label="Canvas drag mode">
+            <button type="button" class="mode-btn is-active" id="btnDragLight" data-drag-mode="light">
+              Move Light
+            </button>
+            <button type="button" class="mode-btn" id="btnDragOrbit" data-drag-mode="orbit">
+              Orbit 3D
+            </button>
+          </div>
+          <button type="button" class="icon-pill" id="btnResetCamera" title="Reset 3D camera">
+            Reset View
+          </button>
+        </div>
+
+        <!-- Subtle Projected 3D Key Light Gizmo -->
+        <div class="light-gizmo" id="lightGizmo" aria-hidden="true">
+          <span class="light-gizmo-ring"></span>
+          <span class="light-gizmo-core"></span>
+        </div>
+
+        <!-- Draggable Before / After Split Wipe Handle -->
+        <div class="split-divider is-hidden" id="splitDivider" role="slider" aria-label="Before and after split compare" aria-valuemin="5" aria-valuemax="95" aria-valuenow="50" tabindex="0">
+          <div class="split-line"></div>
+          <div class="split-handle">
+            <span class="split-tag split-tag-left">2D Original</span>
+            <span class="split-grip" aria-hidden="true">‹ ›</span>
+            <span class="split-tag split-tag-right">Relit 3D</span>
+          </div>
+        </div>
+
+        <!-- Subtle Loading Overlay -->
+        <div class="loading-overlay" id="loadingOverlay">
+          <div class="loading-card">
+            <div class="spinner" aria-hidden="true"></div>
+            <span id="loadingText">Loading 3D PBR maps…</span>
+          </div>
+        </div>
+      </main>
+
+      <aside class="control-rail" aria-label="Relighting controls">
+        <div class="rail-header">
+          <div>
+            <h1 class="brand-title">Relight 3D Studio</h1>
+            <p class="brand-subtitle" id="sceneSubtitle">Monocular depth · PBR relighting · 3D parallax</p>
+          </div>
+        </div>
+
+        <!-- Scenes -->
+        <section class="panel-section">
+          <div class="section-head">
+            <h2>Scene</h2>
+            <label class="upload-btn" for="photoUploadInput">Upload Photo</label>
+            <input type="file" id="photoUploadInput" accept="image/png,image/jpeg,image/webp" hidden />
+          </div>
+          <div class="scene-grid" id="sceneGrid" role="listbox" aria-label="Preset scenes"></div>
+          <p class="field-note" id="uploadNote">
+            Presets use precomputed semantic depth maps; browser uploads use fast client-side depth estimation.
+          </p>
+        </section>
+
+        <!-- Studio Lighting Presets -->
+        <section class="panel-section">
+          <div class="section-head">
+            <h2>Studio Presets</h2>
+          </div>
+          <div class="preset-grid" id="presetGrid">
+            <button type="button" class="chip-btn" data-preset="golden-hour">Golden Hour</button>
+            <button type="button" class="chip-btn" data-preset="neon-rim">Neon Rim</button>
+            <button type="button" class="chip-btn" data-preset="architectural">Architectural Key</button>
+            <button type="button" class="chip-btn" data-preset="auto-orbit">Auto Orbit</button>
+          </div>
+        </section>
+
+        <!-- Inspect Channels + Split Wipe -->
+        <section class="panel-section">
+          <div class="section-head">
+            <h2>Inspect Buffer</h2>
+            <button type="button" class="toggle-pill" id="btnSplitCompare" aria-pressed="false">
+              Split Compare
+            </button>
+          </div>
+          <div class="inspect-grid" id="inspectGrid">
+            <button type="button" class="chip-btn is-active" data-mode="0">Final Relit</button>
+            <button type="button" class="chip-btn" data-mode="1">Original 2D</button>
+            <button type="button" class="chip-btn" data-mode="2">Depth Map</button>
+            <button type="button" class="chip-btn" data-mode="3">Surface Normals</button>
+            <button type="button" class="chip-btn chip-wide" data-mode="4">3D Wireframe</button>
+          </div>
+        </section>
+
+        <!-- Light & Geometry Sliders -->
+        <section class="panel-section">
+          <div class="section-head">
+            <h2>Light &amp; 3D Relief</h2>
+          </div>
+
+          <div class="slider-row">
+            <div class="slider-meta">
+              <label for="sliderKeyIntensity">Key Intensity</label>
+              <span class="slider-val" id="valKeyIntensity">6.8</span>
+            </div>
+            <input type="range" id="sliderKeyIntensity" min="0.5" max="12.0" step="0.1" value="6.8" />
+          </div>
+
+          <div class="slider-row">
+            <div class="slider-meta">
+              <label for="sliderKeyZ">Key Height (Z)</label>
+              <span class="slider-val" id="valKeyZ">0.68</span>
+            </div>
+            <input type="range" id="sliderKeyZ" min="0.22" max="1.65" step="0.02" value="0.68" />
+          </div>
+
+          <div class="slider-row">
+            <div class="slider-meta">
+              <label for="sliderKeyTemp">Key Temperature</label>
+              <span class="slider-val" id="valKeyTemp">4300K</span>
+            </div>
+            <input type="range" id="sliderKeyTemp" min="2200" max="9500" step="100" value="4300" />
+          </div>
+
+          <div class="slider-row">
+            <div class="slider-meta">
+              <label for="sliderRimIntensity">Rim / Fill Intensity</label>
+              <span class="slider-val" id="valRimIntensity">2.4</span>
+            </div>
+            <input type="range" id="sliderRimIntensity" min="0.0" max="9.0" step="0.1" value="2.4" />
+          </div>
+
+          <div class="slider-row">
+            <div class="slider-meta">
+              <label for="sliderDepthScale">3D Depth Relief</label>
+              <span class="slider-val" id="valDepthScale">0.42</span>
+            </div>
+            <input type="range" id="sliderDepthScale" min="0.05" max="0.75" step="0.01" value="0.42" />
+          </div>
+
+          <div class="slider-row">
+            <div class="slider-meta">
+              <label for="sliderShadow">Cast Shadows</label>
+              <span class="slider-val" id="valShadow">88%</span>
+            </div>
+            <input type="range" id="sliderShadow" min="0.0" max="1.0" step="0.02" value="0.88" />
+          </div>
+        </section>
+      </aside>
+    </div>
+
+    <script type="module" src="src/main.js"></script>
+  </body>
+</html>

@@ -1,0 +1,7 @@
+INTERVIEW_TALKING_POINTS.md
+__pycache__/
+*.pyc
+.DS_Store
+.venv/
+*.tmp
+qa-cache/
