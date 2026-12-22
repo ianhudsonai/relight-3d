@@ -4,6 +4,90 @@
  * directly on offscreen canvases so users can test any local photo instantly.
  */
 
+export const ALLOWED_UPLOAD_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp']);
+export const MAX_UPLOAD_BYTES = 15 * 1024 * 1024; // 15 MB
+export const MAX_UPLOAD_DIMENSION = 960;
+export const MAX_UPLOAD_PIXELS = MAX_UPLOAD_DIMENSION * MAX_UPLOAD_DIMENSION; // 921,600 px
+export const MIN_UPLOAD_DIMENSION = 64;
+
+export class UploadValidationError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = 'UploadValidationError';
+  }
+}
+
+export function validateUploadFile(file, maxBytes = MAX_UPLOAD_BYTES) {
+  if (!file || typeof file !== 'object') {
+    throw new UploadValidationError('Please choose a valid PNG, JPEG, or WebP image.');
+  }
+  const type = typeof file.type === 'string' ? file.type.toLowerCase() : '';
+  if (!ALLOWED_UPLOAD_TYPES.has(type)) {
+    throw new UploadValidationError(
+      'Unsupported image format. Please upload a PNG, JPEG, or WebP photo.'
+    );
+  }
+  const size = Number(file.size);
+  if (!Number.isFinite(size) || size <= 0) {
+    throw new UploadValidationError('Uploaded file is empty. Please choose a valid photo.');
+  }
+  if (size > maxBytes) {
+    const maxMb = Math.round(maxBytes / (1024 * 1024));
+    throw new UploadValidationError(
+      `Image is too large (max ${maxMb} MB). Please choose a smaller photo.`
+    );
+  }
+}
+
+export function computeClampedDimensions(
+  srcWidth,
+  srcHeight,
+  maxDimension = MAX_UPLOAD_DIMENSION,
+  maxPixels = MAX_UPLOAD_PIXELS
+) {
+  if (
+    !Number.isFinite(srcWidth) ||
+    !Number.isFinite(srcHeight) ||
+    srcWidth <= 0 ||
+    srcHeight <= 0
+  ) {
+    throw new UploadValidationError('Uploaded image has invalid dimensions.');
+  }
+
+  const effectiveMaxDim = Math.max(
+    2,
+    Math.min(MAX_UPLOAD_DIMENSION, Math.floor(Number(maxDimension) || MAX_UPLOAD_DIMENSION))
+  );
+  const effectiveMaxPixels = Math.max(
+    4,
+    Math.min(MAX_UPLOAD_PIXELS, Math.floor(Number(maxPixels) || MAX_UPLOAD_PIXELS))
+  );
+
+  let scale = Math.min(1.0, effectiveMaxDim / Math.max(srcWidth, srcHeight));
+
+  // Keep tiny valid uploads readable while preserving aspect ratio
+  const minTarget = Math.min(MIN_UPLOAD_DIMENSION, effectiveMaxDim);
+  if (Math.max(srcWidth, srcHeight) * scale < minTarget) {
+    scale = minTarget / Math.max(srcWidth, srcHeight);
+  }
+
+  const projectedPixels = srcWidth * scale * (srcHeight * scale);
+  if (projectedPixels > effectiveMaxPixels) {
+    scale *= Math.sqrt(effectiveMaxPixels / projectedPixels);
+  }
+
+  let width = Math.max(2, Math.min(effectiveMaxDim, Math.round(srcWidth * scale)));
+  let height = Math.max(2, Math.min(effectiveMaxDim, Math.round(srcHeight * scale)));
+
+  if (width * height > effectiveMaxPixels) {
+    const down = Math.sqrt(effectiveMaxPixels / (width * height));
+    width = Math.max(2, Math.floor(width * down));
+    height = Math.max(2, Math.floor(height * down));
+  }
+
+  return { width, height };
+}
+
 function boxBlurFloat(src, width, height, radius) {
   const tmp = new Float32Array(width * height);
   const dst = new Float32Array(width * height);
@@ -48,24 +132,61 @@ function makeCanvasFromRgba(rgba, width, height) {
   canvas.width = width;
   canvas.height = height;
   const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    throw new Error('2D canvas context unavailable for map generation.');
+  }
   ctx.putImageData(new ImageData(rgba, width, height), 0, 0);
   return canvas;
 }
 
-export async function estimateClientMapsFromFile(file, maxWidth = 960) {
-  const bitmap = await createImageBitmap(file);
-  const scale = bitmap.width > maxWidth ? maxWidth / bitmap.width : 1.0;
-  const width = Math.max(64, Math.round(bitmap.width * scale));
-  const height = Math.max(64, Math.round(bitmap.height * scale));
+export async function estimateClientMapsFromFile(file, optionsOrMaxDim = MAX_UPLOAD_DIMENSION) {
+  const opts =
+    typeof optionsOrMaxDim === 'number'
+      ? { maxDimension: optionsOrMaxDim }
+      : optionsOrMaxDim || {};
+  const maxBytes = opts.maxBytes ?? MAX_UPLOAD_BYTES;
+  const maxDimension = opts.maxDimension ?? MAX_UPLOAD_DIMENSION;
+  const maxPixels = opts.maxPixels ?? MAX_UPLOAD_PIXELS;
 
-  const albedoCanvas = document.createElement('canvas');
-  albedoCanvas.width = width;
-  albedoCanvas.height = height;
-  const ctx = albedoCanvas.getContext('2d', { willReadFrequently: true });
-  ctx.drawImage(bitmap, 0, 0, width, height);
-  bitmap.close();
+  validateUploadFile(file, maxBytes);
 
-  const imgData = ctx.getImageData(0, 0, width, height).data;
+  let bitmap;
+  try {
+    bitmap = await createImageBitmap(file);
+  } catch {
+    throw new UploadValidationError(
+      'Could not decode this image. Please try another PNG, JPEG, or WebP file.'
+    );
+  }
+
+  let width;
+  let height;
+  let albedoCanvas;
+  let imgData;
+
+  try {
+    ({ width, height } = computeClampedDimensions(
+      bitmap.width,
+      bitmap.height,
+      maxDimension,
+      maxPixels
+    ));
+
+    albedoCanvas = document.createElement('canvas');
+    albedoCanvas.width = width;
+    albedoCanvas.height = height;
+    const ctx = albedoCanvas.getContext('2d', { willReadFrequently: true });
+    if (!ctx) {
+      throw new Error('2D canvas context unavailable for image processing.');
+    }
+    ctx.drawImage(bitmap, 0, 0, width, height);
+    imgData = ctx.getImageData(0, 0, width, height).data;
+  } finally {
+    if (typeof bitmap.close === 'function') {
+      bitmap.close();
+    }
+  }
+
   const count = width * height;
   const lum = new Float32Array(count);
   const sat = new Float32Array(count);

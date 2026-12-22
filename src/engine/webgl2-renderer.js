@@ -24,6 +24,7 @@ export class WebGL2Renderer {
     this.iboWire = null;
     this.textures = {};
     this.hasScene = false;
+    this.maxTextureSize = 2048;
   }
 
   async init() {
@@ -38,6 +39,7 @@ export class WebGL2Renderer {
       throw new Error('WebGL2 context unavailable');
     }
     this.gl = gl;
+    this.maxTextureSize = gl.getParameter(gl.MAX_TEXTURE_SIZE) || 2048;
 
     const vs = this._compileShader(gl.VERTEX_SHADER, VERTEX_SHADER_GLSL);
     const fs = this._compileShader(gl.FRAGMENT_SHADER, FRAGMENT_SHADER_GLSL);
