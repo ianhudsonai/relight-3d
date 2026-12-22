@@ -30,6 +30,7 @@ export class WebGPURenderer {
     this.solidBindGroup = null;
     this.wireBindGroup = null;
     this.textures = [];
+    this.maxTextureSize = 2048;
   }
 
   async init() {
@@ -43,6 +44,7 @@ export class WebGPURenderer {
     }
 
     this.device = await adapter.requestDevice();
+    this.maxTextureSize = this.device.limits?.maxTextureDimension2D || 2048;
 
     const response = await fetch('src/shaders/relight.wgsl');
     if (!response.ok) {

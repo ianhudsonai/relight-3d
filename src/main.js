@@ -1,5 +1,9 @@
 import { createRelightRenderer } from './engine/renderer.js';
-import { estimateClientMapsFromFile } from './engine/client-maps.js';
+import {
+  MAX_UPLOAD_DIMENSION,
+  UploadValidationError,
+  estimateClientMapsFromFile,
+} from './engine/client-maps.js';
 import { hexToLinearRgb, kelvinToLinearRgb } from './engine/math.js';
 
 const PRESETS = {
@@ -285,7 +289,9 @@ function renderSceneCards() {
 
     btn.append(img, label);
     btn.addEventListener('click', () => {
-      loadSceneById(scene.id);
+      loadSceneById(scene.id).catch(() => {
+        uploadNote.textContent = 'Could not load that preset scene. Please try again.';
+      });
     });
     sceneGrid.appendChild(btn);
   }
@@ -335,7 +341,11 @@ async function handleCustomUpload(file) {
   if (!file) return;
   setLoading(true, 'Estimating client-side depth & normals…');
   try {
-    const maps = await estimateClientMapsFromFile(file);
+    const maxDimension = Math.min(
+      MAX_UPLOAD_DIMENSION,
+      renderer?.maxTextureSize || MAX_UPLOAD_DIMENSION
+    );
+    const maps = await estimateClientMapsFromFile(file, { maxDimension });
     state.activeSceneId = 'custom-upload';
     state.sceneAspect = maps.aspect;
     state.depthScale = 0.34;
@@ -352,6 +362,11 @@ async function handleCustomUpload(file) {
 
     triLabel.textContent = `${(renderer.triangleCount / 1000).toFixed(1)}k tris`;
     syncUiFromState();
+  } catch (err) {
+    uploadNote.textContent =
+      err instanceof UploadValidationError
+        ? err.message
+        : 'Could not process that image. Please upload a PNG, JPEG, or WebP photo up to 15 MB.';
   } finally {
     setLoading(false);
   }
